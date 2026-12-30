@@ -1,0 +1,17 @@
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+build/
+/captures
+.externalNativeBuild
+.cxx
+.kotlin/
+*.jks
+*.keystore
+.build/
+windowsApp/bin/
+windowsApp/obj/
+windowsApp/publish/
+.vs/

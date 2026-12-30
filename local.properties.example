@@ -1,0 +1,5 @@
+sdk.dir=/Users/you/Library/Android/sdk
+supabase.url=https://your-project.supabase.co
+supabase.publishableKey=sb_publishable_xxx
+turnstile.siteKey=
+dash.apiUrl=https://dash.ibooth.arwndoprtma.space

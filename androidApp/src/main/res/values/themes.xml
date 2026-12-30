@@ -1,0 +1,6 @@
+<resources>
+    <color name="ic_launcher_background">#0C0C10</color>
+    <style name="Theme.IDash" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F7F7FA</item>
+    </style>
+</resources>
