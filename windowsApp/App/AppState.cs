@@ -175,6 +175,19 @@ internal sealed class AppState
         }, TaskScheduler.Default);
     }
 
+    public void DismissToast()
+    {
+        _toast?.Cancel();
+        Toast = null;
+    }
+
+    public void Go(string destination)
+    {
+        DeviceId = null;
+        Destination = destination;
+        Refresh();
+    }
+
     public void Refresh()
     {
         Revision++;
@@ -212,6 +225,12 @@ internal sealed class AppState
                 "dark" => ElementTheme.Dark,
                 "light" => ElementTheme.Light,
                 _ => ElementTheme.Default,
+            };
+            App.Main.AppWindow.TitleBar.PreferredTheme = Theme switch
+            {
+                "dark" => Microsoft.UI.Windowing.TitleBarTheme.Dark,
+                "light" => Microsoft.UI.Windowing.TitleBarTheme.Light,
+                _ => Microsoft.UI.Windowing.TitleBarTheme.UseDefaultAppMode,
             };
         }
     }

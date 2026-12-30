@@ -7,7 +7,7 @@ namespace IDash;
 
 internal sealed class CaptchaPane : UserControl
 {
-    readonly WebView2 _view = new() { Height = 78, MinWidth = 300 };
+    readonly WebView2 _view = new() { Height = 70, MinWidth = 300, DefaultBackgroundColor = Microsoft.UI.Colors.Transparent };
     public string? Token { get; private set; }
     public string? Error { get; private set; }
     public event Action? Changed;
@@ -25,12 +25,12 @@ internal sealed class CaptchaPane : UserControl
         await _view.EnsureCoreWebView2Async();
         var key = new string(siteKey.Where(c => char.IsLetterOrDigit(c) || c is '-' or '_').ToArray());
         var theme = dark ? "dark" : "light";
-        var html = $$"""
-            <!doctype html><html><head><meta name="color-scheme" content="{{theme}}">
+        var html = $$$"""
+            <!doctype html><html><head><meta name="color-scheme" content="{{{theme}}}">
             <style>html,body{margin:0;padding:0;background:transparent;overflow:hidden}</style>
             <script>
             function post(k,v){window.chrome.webview.postMessage([k,v])}
-            function ready(){turnstile.render('#w',{sitekey:'{{key}}',theme:'{{theme}}',language:'{{language}}',size:'flexible',
+            function ready(){turnstile.render('#w',{sitekey:'{{{key}}}',theme:'{{{theme}}}',language:'{{{language}}}',size:'flexible',
             callback:function(t){post('ok',t)},'expired-callback':function(){post('expired','')},'error-callback':function(c){post('error',String(c))}})}
             </script>
             <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=ready&render=explicit" async defer onerror="post('error','network')"></script>

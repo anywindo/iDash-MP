@@ -1,12 +1,14 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.System;
 
 namespace IDash;
 
 internal sealed class LoginPane : UserControl
 {
     readonly AppState _app;
-    readonly StackPanel _root = new() { Spacing = 12, MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    readonly StackPanel _root = new() { Spacing = 16 };
     string _mode = "login";
     string? _recoveryToken;
     string? _info;
@@ -21,13 +23,16 @@ internal sealed class LoginPane : UserControl
     readonly TextBox _business = new();
     readonly TextBox _recovery = new();
     CaptchaPane? _captcha;
-    int _round;
+    string? _captchaKey;
 
     public LoginPane(AppState app)
     {
         _app = app;
-        _email = new TextBox { Text = app.Config.Email };
-        Content = new ScrollViewer { Content = _root, Padding = new Thickness(24) };
+        _email = new TextBox { Text = app.Config.Email, IsSpellCheckEnabled = false, IsTextPredictionEnabled = false };
+        _email.InputScope = new InputScope { Names = { new InputScopeName(InputScopeNameValue.EmailSmtpAddress) } };
+        foreach (var field in new Control[] { _email, _password, _confirm, _business, _recovery })
+            field.KeyDown += async (_, e) => { if (e.Key == VirtualKey.Enter && !_loading && _app.Config.Configured) await Submit(); };
+        Content = Ui.Centered(_root);
         Render();
     }
 
@@ -36,29 +41,39 @@ internal sealed class LoginPane : UserControl
     void Render()
     {
         _root.Children.Clear();
-        _root.Children.Add(Ui.Row(
-            Ui.Button(_app.Language == "id" ? "English" : "Bahasa Indonesia", async (_, _) => { await _app.SetLanguage(_app.Language == "id" ? "en" : "id"); Render(); })
-        ));
-        _root.Children.Add(Ui.Title(_app.Tr(Heading())));
+        var brand = new Grid();
+        var mark = Ui.Brand(48);
+        mark.HorizontalAlignment = HorizontalAlignment.Left;
+        brand.Children.Add(mark);
+        var language = Ui.Button(_app.Language == "id" ? "English" : "Bahasa Indonesia", async (_, _) => { await _app.SetLanguage(_app.Language == "id" ? "en" : "id"); }, glyph: Glyph.Globe);
+        language.Style = Ui.Style("SubtleButtonStyle");
+        language.HorizontalAlignment = HorizontalAlignment.Right;
+        language.VerticalAlignment = VerticalAlignment.Top;
+        brand.Children.Add(language);
+        _root.Children.Add(brand);
+
+        var heading = Ui.Stack(4, Ui.Title(_app.Tr(Heading())));
+        var subtitle = _mode switch { "login" => "login.subtitleLogin", "register" => "login.subtitleRegister", "forgot" => "login.subtitleForgot", _ => "mobile.recoveryHint" };
+        heading.Children.Add(Ui.Hint(_app.Tr(subtitle)));
+        _root.Children.Add(heading);
+
         if (!_app.Config.Configured) _root.Children.Add(Ui.Error(_app.Tr("mobile.missingConfig")));
         if (_mode is "login" or "register")
-        {
-            var tabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            tabs.Children.Add(Ui.Button(_app.Tr("login.tabLogin"), (_, _) => Switch("login"), _mode == "login"));
-            tabs.Children.Add(Ui.Button(_app.Tr("login.tabRegister"), (_, _) => Switch("register"), _mode == "register"));
-            _root.Children.Add(tabs);
-        }
-        if (_info != null) _root.Children.Add(Ui.Body(_info));
+            _root.Children.Add(Ui.Tabs([_app.Tr("login.tabLogin"), _app.Tr("login.tabRegister")], _mode == "login" ? 0 : 1, i => Switch(i == 0 ? "login" : "register")));
+        if (_info != null) _root.Children.Add(Ui.Notice(_info, InfoBarSeverity.Success));
         _email.Header = _app.Tr("common.email");
+        _email.PlaceholderText = _app.Tr("login.emailPlaceholder");
         _root.Children.Add(_email);
         if (_mode == "register")
         {
             _business.Header = _app.Tr("login.businessName");
+            _business.PlaceholderText = _app.Tr("login.businessNamePlaceholder");
             _root.Children.Add(_business);
         }
         if (_mode != "forgot")
         {
             _password.Header = _app.Tr("common.password");
+            _password.PlaceholderText = _app.Tr("login.passwordPlaceholder");
             _root.Children.Add(_password);
         }
         if (_mode is "register" or "recover")
@@ -73,14 +88,13 @@ internal sealed class LoginPane : UserControl
         }
         if (_mode == "register")
         {
-            var age = new CheckBox { Content = _app.Tr("login.ageConfirm"), IsChecked = _age };
+            var age = new CheckBox { Content = Ui.Body(_app.Tr("login.ageConfirm")), IsChecked = _age };
             age.Checked += (_, _) => _age = true;
             age.Unchecked += (_, _) => _age = false;
-            var legal = new CheckBox { Content = _app.Tr("login.legalAgreePrefix"), IsChecked = _accepted };
+            var legal = new CheckBox { Content = Ui.Body(_app.Tr("login.legalAgreePrefix")), IsChecked = _accepted };
             legal.Checked += (_, _) => _accepted = true;
             legal.Unchecked += (_, _) => _accepted = false;
-            _root.Children.Add(age);
-            _root.Children.Add(legal);
+            _root.Children.Add(Ui.Stack(4, age, legal));
         }
         if (_mode == "login")
         {
@@ -91,32 +105,48 @@ internal sealed class LoginPane : UserControl
         }
         if (NeedsCaptcha)
         {
-            _captcha = new CaptchaPane();
-            _root.Children.Add(_captcha);
-            var dark = _app.Theme == "dark";
-            _ = _captcha.StartAsync(_app.Config.SiteKey, _app.Config.WebUrl, dark, _app.Language);
-            _ = _round;
+            // Keep the widget across renders so a solved captcha survives.
+            var dark = (App.Main?.Content as FrameworkElement)?.ActualTheme == ElementTheme.Dark;
+            var key = $"{dark}:{_app.Language}";
+            if (_captcha == null || _captchaKey != key)
+            {
+                _captcha = new CaptchaPane();
+                _captchaKey = key;
+                _root.Children.Add(_captcha);
+                _ = _captcha.StartAsync(_app.Config.SiteKey, _app.Config.WebUrl, dark, _app.Language);
+            }
+            else _root.Children.Add(_captcha);
         }
         if (_error != null) _root.Children.Add(Ui.Error(_error));
         var submit = Ui.Button(_app.Tr(_loading ? "common.processing" : SubmitKey()), async (_, _) => await Submit(), accent: true);
+        if (_loading) submit.Content = Ui.Row(new ProgressRing { IsActive = true, Width = 16, Height = 16 }, new TextBlock { Text = _app.Tr("common.processing") });
+        submit.HorizontalAlignment = HorizontalAlignment.Stretch;
+        submit.Padding = new Thickness(12, 8, 12, 8);
         submit.IsEnabled = !_loading && _app.Config.Configured;
         _root.Children.Add(submit);
+        var links = Ui.Stack(0);
+        links.HorizontalAlignment = HorizontalAlignment.Center;
         if (_mode == "login")
         {
-            _root.Children.Add(Ui.Button(_app.Tr("login.forgotPassword"), (_, _) => Switch("forgot")));
-            _root.Children.Add(Ui.Hint(_app.Tr("login.iboothAccountNotice")));
+            links.Children.Add(Ui.Link(_app.Tr("login.forgotPassword"), (_, _) => Switch("forgot")));
+            _root.Children.Add(links);
+            var notice = Ui.Hint(_app.Tr("login.iboothAccountNotice"));
+            notice.TextAlignment = TextAlignment.Center;
+            _root.Children.Add(notice);
+            return;
         }
-        else if (_mode == "forgot")
+        if (_mode == "forgot")
         {
-            _root.Children.Add(Ui.Button(_app.Tr("mobile.haveRecovery"), (_, _) => Switch("recover")));
-            _root.Children.Add(Ui.Button(_app.Tr("login.backToLogin"), (_, _) => Switch("login")));
+            links.Children.Add(Ui.Link(_app.Tr("mobile.haveRecovery"), (_, _) => Switch("recover")));
+            links.Children.Add(Ui.Link(_app.Tr("login.backToLogin"), (_, _) => Switch("login")));
         }
         else if (_mode == "recover")
         {
-            _root.Children.Add(Ui.Button(_app.Tr("reset.backToLogin"), (_, _) => Switch("login")));
+            links.Children.Add(Ui.Link(_app.Tr("reset.backToLogin"), (_, _) => Switch("login")));
         }
+        foreach (var link in links.Children.OfType<FrameworkElement>()) link.HorizontalAlignment = HorizontalAlignment.Center;
+        if (links.Children.Count > 0) _root.Children.Add(links);
     }
-
     string Heading() => _mode switch
     {
         "register" => "login.headingRegister",
@@ -141,7 +171,6 @@ internal sealed class LoginPane : UserControl
         _password.Password = "";
         _confirm.Password = "";
         _recoveryToken = null;
-        if (mode != "recover") _round++;
         Render();
     }
 
@@ -154,18 +183,19 @@ internal sealed class LoginPane : UserControl
         if (_mode == "register" && (!_age || !_accepted)) { _error = _app.Tr("login.needLegal"); Render(); return; }
         if (_mode is "register" or "recover" && _password.Password.Length < 6) { _error = _app.Tr("reset.minLength"); Render(); return; }
         if (_mode == "recover" && _password.Password != _confirm.Password) { _error = _app.Tr("reset.mismatch"); Render(); return; }
-        if (NeedsCaptcha && _captcha?.Token == null) { _error = _app.Tr("login.needCaptcha"); Render(); return; }
+        var captcha = NeedsCaptcha ? _captcha?.Token : null;
+        if (NeedsCaptcha && captcha == null) { _error = _app.Tr("login.needCaptcha"); Render(); return; }
         _loading = true;
         Render();
+        // Captcha tokens are single use, so the next render starts a fresh widget.
+        if (captcha != null) _captcha = null;
         try
         {
-            var captcha = NeedsCaptcha ? _captcha?.Token : null;
             if (_mode == "forgot")
             {
                 await _app.Call("requestReset", new { email = mail, password = "", captcha });
                 Switch("recover");
                 _info = _app.Tr("login.resetSent");
-                Render();
             }
             else if (_mode == "recover")
             {
@@ -173,7 +203,6 @@ internal sealed class LoginPane : UserControl
                 await _app.Call("updatePassword", new { token = _recoveryToken, password = _password.Password });
                 Switch("login");
                 _info = _app.Tr("mobile.passwordUpdated");
-                Render();
             }
             else if (_mode == "register")
             {
@@ -183,7 +212,6 @@ internal sealed class LoginPane : UserControl
                 {
                     Switch("login");
                     _info = _app.Tr("login.registerConfirm");
-                    Render();
                 }
             }
             else
@@ -195,9 +223,11 @@ internal sealed class LoginPane : UserControl
         catch (Exception e)
         {
             _error = e.Message;
-            if (NeedsCaptcha) _round++;
+        }
+        finally
+        {
+            _loading = false;
             Render();
         }
-        finally { _loading = false; }
     }
 }

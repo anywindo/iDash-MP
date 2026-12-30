@@ -115,7 +115,7 @@ internal sealed class Payment
     public string Status { get; set; } = "";
     public string State { get; set; } = "";
     public int AmountValue { get; set; }
-    public int CreatedValue { get; set; }
+    public long CreatedValue { get; set; }
     public string Amount { get; set; } = "";
     public StatusBadge Badge { get; set; } = new();
     public string Device { get; set; } = "";

@@ -1,3 +1,4 @@
+#if !IDASH_JVM
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -294,3 +295,4 @@ internal static class Native
         return z;
     }
 }
+#endif

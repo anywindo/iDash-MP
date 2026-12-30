@@ -83,3 +83,10 @@ kotlin {
         findByName("mingwX64Main")?.dependencies { implementation(libs.ktor.client.winhttp) }
     }
 }
+
+// Jars for the JVM process that the WinUI app starts on Windows ARM64.
+tasks.register<Sync>("windowsJvmLibs") {
+    from(tasks.named("jvmJar"))
+    from(configurations.named("jvmRuntimeClasspath"))
+    into(layout.buildDirectory.dir("windowsJvm/lib"))
+}

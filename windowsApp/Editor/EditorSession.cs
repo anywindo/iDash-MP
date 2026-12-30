@@ -122,9 +122,8 @@ internal sealed class EditorSession : IDisposable
     public async Task<(string Src, int Width, int Height)> ImportAsync(string path, int maxDim, int maxBytes)
     {
         var device = CanvasDevice.GetSharedDevice();
-        using var file = File.OpenRead(path);
-        var bitmap = await CanvasBitmap.LoadAsync(device, file.AsRandomAccessStream());
-        var scale = Math.Min(1, maxDim / Math.Max(bitmap.SizeInPixels.Width, bitmap.SizeInPixels.Height));
+        var bitmap = await ImageLoader.FileAsync(device, path);
+        var scale = Math.Min(1.0, (double)maxDim / Math.Max(bitmap.SizeInPixels.Width, bitmap.SizeInPixels.Height));
         var width = Math.Max(1, (int)Math.Round(bitmap.SizeInPixels.Width * scale));
         var height = Math.Max(1, (int)Math.Round(bitmap.SizeInPixels.Height * scale));
         var target = new CanvasRenderTarget(device, width, height, 96);
@@ -178,26 +177,25 @@ internal sealed class EditorSession : IDisposable
 
     async Task<CanvasBitmap?> LoadBitmap(string src)
     {
+        if (!ImageLoader.Supports(src)) return null;
+        return await ImageLoader.CanvasAsync(CanvasDevice.GetSharedDevice(), src);
+    }
+
+    public static async Task<string> EncodeImageAsync(string path, int maxDim, int maxBytes)
+    {
         var device = CanvasDevice.GetSharedDevice();
-        if (src.StartsWith("data:", StringComparison.Ordinal))
+        using var bitmap = await ImageLoader.FileAsync(device, path);
+        var scale = Math.Min(1.0, (double)maxDim / Math.Max(bitmap.SizeInPixels.Width, bitmap.SizeInPixels.Height));
+        var width = Math.Max(1, (int)Math.Round(bitmap.SizeInPixels.Width * scale));
+        var height = Math.Max(1, (int)Math.Round(bitmap.SizeInPixels.Height * scale));
+        using var target = new CanvasRenderTarget(device, width, height, 96);
+        using (var ds = target.CreateDrawingSession())
         {
-            var comma = src.IndexOf(',');
-            if (comma < 0) return null;
-            var bytes = Convert.FromBase64String(src[(comma + 1)..]);
-            using var stream = new MemoryStream(bytes);
-            return await CanvasBitmap.LoadAsync(device, stream.AsRandomAccessStream());
+            ds.Clear(Microsoft.UI.Colors.Transparent);
+            ds.DrawImage(bitmap, new Windows.Foundation.Rect(0, 0, width, height));
         }
-        if (src.StartsWith("http://", StringComparison.Ordinal) || src.StartsWith("https://", StringComparison.Ordinal))
-        {
-            using var client = new HttpClient();
-            var bytes = await client.GetByteArrayAsync(src);
-            using var stream = new MemoryStream(bytes);
-            return await CanvasBitmap.LoadAsync(device, stream.AsRandomAccessStream());
-        }
-        var local = Assets.PathOf(src.TrimStart('/'));
-        if (!File.Exists(local)) return null;
-        using var file = File.OpenRead(local);
-        return await CanvasBitmap.LoadAsync(device, file.AsRandomAccessStream());
+        var bytes = await Encode(target, maxBytes);
+        return $"data:{bytes.Mime};base64,{Convert.ToBase64String(bytes.Data)}";
     }
 
     static async Task<(byte[] Data, string Mime)> Encode(CanvasRenderTarget target, int maxBytes)

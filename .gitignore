@@ -14,4 +14,5 @@ build/
 windowsApp/bin/
 windowsApp/obj/
 windowsApp/publish/
+windowsApp/publish-arm64/
 .vs/

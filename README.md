@@ -38,6 +38,14 @@ windowsApp\build.ps1
 
 The app is written to `windowsApp/publish/IDash.exe`. The script links `core` as `IDashCore.dll` and publishes a self-contained WinUI build. The session is encrypted with Windows DPAPI under `%LOCALAPPDATA%\iBoothDashData`. Launching with `IDASH_DATA_DIR` set keeps a test session out of that folder.
 
+For Windows on ARM, pass `arm64`:
+
+```powershell
+windowsApp\build.ps1 release arm64
+```
+
+That build is written to `windowsApp/publish-arm64/IDash.exe`. Kotlin/Native cannot target Windows ARM64, so the app runs `core` in a child process on an ARM64 Java runtime bundled under `core/`. The runtime is trimmed from the JDK that runs the build when that JDK is ARM64. Otherwise the script uses `IDASH_ARM64_JDK` or downloads an ARM64 JDK into `core/build/jdk-arm64`.
+
 The Turnstile check is embedded in the sign-in form, so Windows does not use the `/auth/desktop-verify` page.
 
 The Compose desktop app remains available for development on any OS:

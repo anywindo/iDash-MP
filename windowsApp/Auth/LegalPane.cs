@@ -18,8 +18,8 @@ internal sealed class LegalGate : UserControl
 {
     public LegalGate(AppState app)
     {
-        var age = new CheckBox { Content = app.Tr("legal.ageConfirm") };
-        var accepted = new CheckBox { Content = app.Tr("login.legalAgreePrefix") };
+        var age = new CheckBox { Content = Ui.Body(app.Tr("legal.ageConfirm")) };
+        var accepted = new CheckBox { Content = Ui.Body(app.Tr("login.legalAgreePrefix")) };
         var submit = Ui.Button(app.Tr("legal.acceptSubmit"), async (_, _) =>
         {
             if (age.IsChecked != true || accepted.IsChecked != true) return;
@@ -30,36 +30,64 @@ internal sealed class LegalGate : UserControl
                 return null;
             });
         }, accent: true);
-        Content = Ui.Scroll(Ui.Column(
-            Ui.Title(app.Tr("legal.acceptTitle")),
-            Ui.Hint(app.Tr("legal.acceptIntro")),
-            age,
-            accepted,
+        submit.HorizontalAlignment = HorizontalAlignment.Stretch;
+        submit.IsEnabled = false;
+        void Sync() => submit.IsEnabled = age.IsChecked == true && accepted.IsChecked == true;
+        foreach (var box in new[] { age, accepted })
+        {
+            box.Checked += (_, _) => Sync();
+            box.Unchecked += (_, _) => Sync();
+        }
+        var logout = Ui.Link(app.Tr("common.logout"), async (_, _) => await app.SignOut());
+        logout.HorizontalAlignment = HorizontalAlignment.Center;
+        var mark = Ui.Brand(48);
+        mark.HorizontalAlignment = HorizontalAlignment.Left;
+        Content = Ui.Centered(Ui.Column(
+            mark,
+            Ui.Stack(4, Ui.Title(app.Tr("legal.acceptTitle")), Ui.Hint(app.Tr("legal.acceptIntro"))),
+            Ui.Stack(4, age, accepted),
             submit,
-            Ui.Button(app.Tr("common.logout"), async (_, _) => await app.SignOut())
+            logout
         ));
     }
 }
 
 internal sealed class LegalScreen : UserControl
 {
-    public LegalScreen(AppState app, string slug)
+    public LegalScreen(AppState app, string slug, Action? back = null)
     {
         var doc = LegalDocs.Load(app.Language, slug);
-        var column = Ui.Column(Ui.Title(doc.ValueKind == JsonValueKind.Object && doc.TryGetProperty("title", out var title) ? title.GetString() ?? slug : slug));
-        if (doc.ValueKind == JsonValueKind.Object && doc.TryGetProperty("description", out var description))
-            column.Children.Add(Ui.Hint(description.GetString() ?? ""));
-        if (doc.ValueKind == JsonValueKind.Object && doc.TryGetProperty("sections", out var sections))
+        var found = doc.ValueKind == JsonValueKind.Object;
+        var title = found && doc.TryGetProperty("title", out var t) ? t.GetString() ?? slug : slug;
+        var description = found && doc.TryGetProperty("description", out var d) ? d.GetString() : null;
+        var column = Ui.Column();
+        if (back != null) column.Children.Add(Ui.Button(app.Tr("mobile.back"), (_, _) => back(), glyph: Glyph.Back));
+        column.Children.Add(Ui.Header(title, description));
+        if (found && doc.TryGetProperty("sections", out var sections))
         {
             foreach (var section in sections.EnumerateArray())
             {
-                if (section.TryGetProperty("heading", out var heading)) column.Children.Add(Ui.Body(heading.GetString() ?? ""));
+                var body = Ui.Stack(8);
+                if (section.TryGetProperty("heading", out var heading)) body.Children.Add(Ui.Strong(heading.GetString() ?? ""));
                 if (section.TryGetProperty("paragraphs", out var paragraphs))
-                    foreach (var p in paragraphs.EnumerateArray()) column.Children.Add(Ui.Body(p.GetString() ?? ""));
+                    foreach (var p in paragraphs.EnumerateArray()) body.Children.Add(Readable(p.GetString() ?? ""));
                 if (section.TryGetProperty("bullets", out var bullets))
-                    foreach (var b in bullets.EnumerateArray()) column.Children.Add(Ui.Hint("• " + b.GetString()));
+                    foreach (var b in bullets.EnumerateArray())
+                    {
+                        var bullet = Readable("•  " + b.GetString());
+                        bullet.Margin = new Thickness(8, 0, 0, 0);
+                        body.Children.Add(bullet);
+                    }
+                column.Children.Add(Ui.Card(body));
             }
         }
         Content = Ui.Scroll(column);
+    }
+
+    static TextBlock Readable(string text)
+    {
+        var block = Ui.Body(text);
+        block.IsTextSelectionEnabled = true;
+        return block;
     }
 }
